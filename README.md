@@ -1,6 +1,6 @@
 # Rosé & Gold Checkers
 
-A 3D checkers game for the browser, played on a board of golden and pink squares.
+3D checkers and chess for the browser, played on a board of golden and pink squares.
 Pearl pieces face Onyx pieces; play a friend on one screen or take on the computer.
 
 ## Play
@@ -32,9 +32,15 @@ python3 -m http.server 8000
 - House rule: switch off "Jumps are required" in the menu and captures become optional.
   Any jump may be passed up for a plain move, and a chain may be stopped after any jump
   by tapping the jumping piece. The computer plays by the same rule.
+- Chess, chosen from the Game picker in the menu, on the same board: the discs carry the
+  figure of each piece, and in two-player mode Onyx's figures face Onyx. All the rules are
+  there: castling, en passant, promotion to the piece you choose, check, checkmate and
+  stalemate, plus draws by threefold repetition, fifty quiet moves and bare kings.
+  The two games are saved separately, so switching between them resumes each.
 - Two players by default; a computer opponent with three strengths, driven by an
-  alpha-beta search, is available from the menu.
-- A menu button in each status bar opens the settings: opponent, strength, board tilt,
+  alpha-beta search, is available from the menu for both games. At chess it thinks for at
+  most about two and a half seconds a move.
+- A menu button in each status bar opens the settings: game, opponent, strength, board tilt,
   sound, whether the board turns to each player, whether jumps are required, full screen, undo (also Ctrl/Cmd+Z) and
   new game. Settings and the game in progress are remembered on the device,
   so a refresh picks up exactly where play left off, mid-jump and undo history included.
@@ -53,5 +59,5 @@ One-time setup for the domain:
 
 ## Files
 
-- `index.html` contains the whole app: markup, styles, game rules, sounds, and the AI.
+- `index.html` contains the whole app: markup, styles, the rules of both games, sounds, and the AI.
 - `manifest.webmanifest` and `icon.svg` let the game be installed to a home screen.

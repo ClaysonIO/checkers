@@ -11,7 +11,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Rosé &amp; Gold Checkers</title>
-<meta name="description" content="A 3D checkers game with a golden and pink board. Play a friend or the computer.">
+<meta name="description" content="3D checkers and chess on a golden and pink board. Play a friend or the computer.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
@@ -194,6 +194,7 @@
     box-shadow: inset 0 0 0 1px rgba(168,51,106,0.4), inset 0 -3px 6px rgba(168,51,106,0.45), inset 0 3px 6px rgba(255,255,255,0.25);
   }
   .sq.last { filter: brightness(1.08) saturate(1.15); }
+  .sq.check { box-shadow: inset 0 0 0 4px rgba(255,70,110,0.95), inset 0 0 26px rgba(255,50,90,0.85); }
 
   .sq.move, .sq.cap { cursor: pointer; }
   .sq.move::after, .sq.cap::after {
@@ -292,6 +293,15 @@
     filter: drop-shadow(0 1px 1px rgba(0,0,0,0.5));
   }
   .piece.king .cap .crown { opacity: 1; transform: scale(1); }
+
+  /* chess: the discs carry the piece's figure */
+  .piece .cap .glyph { width: 74%; height: 74%; fill: currentColor; transition: transform 0.4s; }
+  .piece.P .glyph { color: #5a1d40; filter: drop-shadow(0 1px 0 rgba(255,255,255,0.6)); }
+  .piece.O .glyph { color: var(--gold-2); filter: drop-shadow(0 1px 1px rgba(0,0,0,0.7)); }
+  /* two players at opposite ends: Onyx's figures face Onyx */
+  body.two .piece.O .glyph { transform: rotate(180deg); }
+  .piece.threat { cursor: pointer; }
+  .piece.threat .cap { box-shadow: inset 0 0 0 2px rgba(243,204,98,1), 0 0 0 4px rgba(255,241,189,0.95), 0 0 22px 8px rgba(255,120,170,0.8); }
 
   .piece.sel .cap { box-shadow: inset 0 0 0 2px rgba(243,204,98,1), inset 0 0 0 5px rgba(255,255,255,0.7), 0 0 24px 6px rgba(255,241,189,0.6); }
   @media (hover: hover) {
@@ -433,6 +443,12 @@
   }
   .modal p { margin: 0 0 22px; color: var(--muted); }
 
+  .promo-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+  .promo-row button { padding: 8px; display: grid; place-items: center; }
+  .promo-row svg { width: 46px; height: 46px; fill: var(--gold-2); }
+
+  body.chess .only-checkers, body:not(.chess) .only-chess { display: none; }
+
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
   @media (max-width: 600px) {
@@ -498,6 +514,12 @@
       </div>
       <button class="close" id="menuClose" aria-label="Close menu">&times;</button>
     </header>
+    <label class="field">Game
+      <select id="gameSel">
+        <option value="checkers">Checkers</option>
+        <option value="chess">Chess</option>
+      </select>
+    </label>
     <div class="row">
       <label class="field">Opponent
         <select id="modeSel">
@@ -518,17 +540,23 @@
     </label>
     <label class="toggle">Sound effects <input type="checkbox" id="soundChk" checked></label>
     <label class="toggle">Turn the board to each player <input type="checkbox" id="turnChk" checked></label>
-    <label class="toggle">Jumps are required <input type="checkbox" id="forceChk" checked></label>
+    <label class="toggle only-checkers">Jumps are required <input type="checkbox" id="forceChk" checked></label>
     <button id="fsBtn">Full screen</button>
     <div class="row">
       <button id="undoBtn">Undo</button>
       <button id="newBtn" class="primary">New game</button>
     </div>
-    <div class="rules">
+    <div class="rules only-checkers">
       <b>How to play.</b> Lay the phone flat between you: Pearl sits at the bottom, Onyx at the top,
       and the board leans toward whoever is to move. Pearl moves first. Pieces slide diagonally on the pink squares.
       Captures chain together and are mandatory, unless you switch off “Jumps are required”: then any jump,
       or any part of a chain, may be passed up. Reach the far row to be crowned a king, which moves both ways.
+    </div>
+    <div class="rules only-chess">
+      <b>How to play.</b> Lay the phone flat between you: Pearl sits at the bottom, Onyx at the top,
+      and the board leans toward whoever is to move. Pearl moves first. Tap a piece to see where it can go.
+      Castle by moving the king two squares; a pawn reaching the far row is promoted to the piece you choose.
+      Checkmate wins. Stalemate, threefold repetition, fifty quiet moves and bare kings are draws.
     </div>
   </div>
 </div>
@@ -541,6 +569,13 @@
       <button id="ovUndo">Take back</button>
       <button class="primary" id="ovBtn">Play again</button>
     </div>
+  </div>
+</div>
+
+<div class="overlay" id="promo" role="dialog" aria-modal="true" aria-labelledby="promoTitle">
+  <div class="modal">
+    <h2 id="promoTitle">Promote</h2>
+    <div class="promo-row" id="promoRow"></div>
   </div>
 </div>
 
@@ -623,6 +658,7 @@
   function applyStep(board, from, step) {
     const [fr, fc] = from, [tr, tc] = step.to;
     const p = board[fr][fc];
+    if (p.type) { cMake(board, step); return !!step.promo; }   // chess
     board[fr][fc] = null;
     if (step.cap) board[step.cap[0]][step.cap[1]] = null;
     const crowned = promotes(p, tr);
@@ -687,6 +723,309 @@
     }
     return pool[Math.floor(Math.random() * pool.length)];
   }
+
+  // ---------- Chess ----------
+  // Chess pieces are { color, type, id, moved }. Castling rights live in the
+  // `moved` flags and the en passant square is read off the last move, so the
+  // board and last move are the whole position, as in checkers.
+  const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+  const PIECE_NAMES = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
+  const KNIGHT = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]], ORTHO = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  const ALL8 = DIAG.concat(ORTHO);
+  const SLIDES = { b: DIAG, r: ORTHO, q: ALL8 };
+  const MATE = 100000;
+
+  function initChess() {
+    const back = 'rnbqkbnr';
+    const b = Array.from({ length: N }, () => Array(N).fill(null));
+    for (let c = 0; c < N; c++) {
+      b[0][c] = { color: ONYX, type: back[c], id: nextId++ };
+      b[1][c] = { color: ONYX, type: 'p', id: nextId++ };
+      b[6][c] = { color: PEARL, type: 'p', id: nextId++ };
+      b[7][c] = { color: PEARL, type: back[c], id: nextId++ };
+    }
+    return b;
+  }
+
+  // The square a pawn skipped on the last move, where it may be taken en passant.
+  function epSquare(board, last) {
+    if (!last || last.length !== 2) return null;
+    const [f, t] = last, p = board[t[0]][t[1]];
+    return p && p.type === 'p' && Math.abs(f[0] - t[0]) === 2 ? [(f[0] + t[0]) / 2, t[1]] : null;
+  }
+
+  function attacked(b, r, c, by) {
+    const pr = r + (by === PEARL ? 1 : -1);
+    for (const dc of [-1, 1]) {
+      const p = inB(pr, c + dc) && b[pr][c + dc];
+      if (p && p.color === by && p.type === 'p') return true;
+    }
+    for (const [dr, dc] of KNIGHT) {
+      const p = inB(r + dr, c + dc) && b[r + dr][c + dc];
+      if (p && p.color === by && p.type === 'n') return true;
+    }
+    for (const [dr, dc] of ALL8) {
+      const line = dr && dc ? 'b' : 'r';
+      let rr = r + dr, cc = c + dc, dist = 1;
+      while (inB(rr, cc)) {
+        const p = b[rr][cc];
+        if (p) {
+          if (p.color === by && (p.type === 'q' || p.type === line || (dist === 1 && p.type === 'k'))) return true;
+          break;
+        }
+        rr += dr; cc += dc; dist++;
+      }
+    }
+    return false;
+  }
+
+  function findKing(b, color) {
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const p = b[r][c];
+      if (p && p.type === 'k' && p.color === color) return [r, c];
+    }
+    return null;
+  }
+  function inCheck(b, color) {
+    const k = findKing(b, color);
+    return !!k && attacked(b, k[0], k[1], opp(color));
+  }
+
+  // Moves that obey how the pieces move but may leave the mover's king in check.
+  // A move is { from, to, cap, promo, castle }: `cap` is the captured piece's
+  // square (beside `to` for en passant), `castle` the rook's [from, to].
+  function cPseudo(b, color, ep, capsOnly) {
+    const out = [], enemy = opp(color);
+    const add = (r, c, tr, tc, cap, promo, castle) => out.push({ from: [r, c], to: [tr, tc], cap, promo, castle });
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const p = b[r][c];
+      if (!p || p.color !== color) continue;
+      if (p.type === 'p') {
+        const d = color === PEARL ? -1 : 1, home = color === PEARL ? 6 : 1, last = color === PEARL ? 0 : 7;
+        const tr = r + d;
+        const push = (tc, cap) => {
+          if (tr === last) for (const t of 'qnrb') add(r, c, tr, tc, cap, t);
+          else add(r, c, tr, tc, cap);
+        };
+        if (!b[tr][c] && (!capsOnly || tr === last)) {
+          push(c, null);
+          if (r === home && !capsOnly && !b[r + 2 * d][c]) add(r, c, r + 2 * d, c, null);
+        }
+        for (const dc of [-1, 1]) {
+          const tc = c + dc;
+          if (!inB(tr, tc)) continue;
+          const t = b[tr][tc];
+          if (t) { if (t.color === enemy) push(tc, [tr, tc]); }
+          else if (ep && ep[0] === tr && ep[1] === tc) add(r, c, tr, tc, [r, tc]);
+        }
+        continue;
+      }
+      const slide = SLIDES[p.type];
+      for (const [dr, dc] of slide || (p.type === 'n' ? KNIGHT : ALL8)) {
+        let tr = r + dr, tc = c + dc;
+        while (inB(tr, tc)) {
+          const t = b[tr][tc];
+          if (!t) { if (!capsOnly) add(r, c, tr, tc, null); }
+          else { if (t.color === enemy) add(r, c, tr, tc, [tr, tc]); break; }
+          if (!slide) break;
+          tr += dr; tc += dc;
+        }
+      }
+      if (p.type === 'k' && !capsOnly && !p.moved && c === 4 && r === (color === PEARL ? 7 : 0)) {
+        for (const [rc, dir] of [[7, 1], [0, -1]]) {
+          const rook = b[r][rc];
+          if (!rook || rook.type !== 'r' || rook.color !== color || rook.moved) continue;
+          let clear = true;
+          for (let cc = c + dir; cc !== rc; cc += dir) if (b[r][cc]) clear = false;
+          // not out of check nor through it; landing in check is weeded out with every other move
+          if (clear && !attacked(b, r, c, enemy) && !attacked(b, r, c + dir, enemy)) {
+            add(r, c, r, c + 2 * dir, null, undefined, [[r, rc], [r, c + dir]]);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  // Play a move on the board in place; cUnmake takes it back.
+  function cMake(b, m) {
+    const [fr, fc] = m.from, [tr, tc] = m.to, p = b[fr][fc];
+    m.pc = p;
+    m.capPc = m.cap ? b[m.cap[0]][m.cap[1]] : null;
+    b[fr][fc] = null;
+    if (m.cap) b[m.cap[0]][m.cap[1]] = null;
+    b[tr][tc] = m.promo || !p.moved ? { ...p, type: m.promo || p.type, moved: true } : p;
+    if (m.castle) {
+      const [[r1, c1], [r2, c2]] = m.castle;
+      m.rookPc = b[r1][c1];
+      b[r1][c1] = null;
+      b[r2][c2] = { ...m.rookPc, moved: true };
+    }
+  }
+  function cUnmake(b, m) {
+    b[m.to[0]][m.to[1]] = null;
+    if (m.castle) {
+      const [[r1, c1], [r2, c2]] = m.castle;
+      b[r2][c2] = null;
+      b[r1][c1] = m.rookPc;
+    }
+    if (m.cap) b[m.cap[0]][m.cap[1]] = m.capPc;
+    b[m.from[0]][m.from[1]] = m.pc;
+  }
+  // en passant square left behind by a move that cMake has just played
+  const cEp = m => (m.pc.type === 'p' && Math.abs(m.to[0] - m.from[0]) === 2 ? [(m.to[0] + m.from[0]) / 2, m.from[1]] : null);
+
+  // Legal moves in the shape the rest of the game uses: one step each.
+  function chessMoves(b, color, ep) {
+    const out = [];
+    for (const m of cPseudo(b, color, ep, false)) {
+      cMake(b, m);
+      const ok = !inCheck(b, color);
+      cUnmake(b, m);
+      if (ok) out.push({ from: m.from, steps: [m] });
+    }
+    return out;
+  }
+
+  // Identifies a position for the threefold repetition rule.
+  function positionKey(b, turn, ep) {
+    let k = turn + (ep ? ep.join('') : '-');
+    for (const row of b) for (const p of row) {
+      k += p ? p.color + p.type + ((p.type === 'k' || p.type === 'r') && !p.moved ? '*' : '') : '.';
+    }
+    return k;
+  }
+
+  // Bare kings, a lone minor piece, or only bishops that all share a square colour.
+  function deadPosition(b) {
+    const minors = [];
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const p = b[r][c];
+      if (!p || p.type === 'k') continue;
+      if (p.type !== 'b' && p.type !== 'n') return false;
+      minors.push(p.type + (r + c) % 2);
+    }
+    return minors.length <= 1 || minors.every(m => m[0] === 'b' && m === minors[0]);
+  }
+
+  // Material plus where the pieces stand, from `color`'s point of view.
+  function cEval(b, color) {
+    const side = { P: 0, O: 0 }, kings = {};
+    let heavy = 0;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const p = b[r][c];
+      if (!p) continue;
+      const rank = p.color === PEARL ? 7 - r : r;                          // 0 on the home row
+      const centre = 3.5 - Math.max(Math.abs(r - 3.5), Math.abs(c - 3.5)); // 0 at the edge, 3 in the middle
+      let v = VAL[p.type];
+      if (p.type === 'k') { kings[p.color] = [r, c, rank, centre]; continue; }
+      if (p.type === 'p') {
+        const adv = rank - 1;
+        v += adv * adv * 2 + (c === 3 || c === 4 ? Math.min(adv, 2) * 8 : 0);
+      } else {
+        heavy += v;
+        if (p.type === 'n') v += centre * 12 - 18;
+        else if (p.type === 'b') v += centre * 6 - 6;
+        else if (p.type === 'r') v += rank === 6 ? 15 : 0;
+        else v += centre * 2;
+      }
+      side[p.color] += v;
+    }
+    const endgame = heavy <= 2600;
+    for (const k of [PEARL, ONYX]) {
+      if (!kings[k]) continue;
+      const [, c, rank, centre] = kings[k];
+      side[k] += endgame ? centre * 14 : (c <= 2 || c >= 6 ? 15 : 0) - rank * 20;
+    }
+    // With a won ending, herd the lone king to the edge and bring the other king up.
+    const lead = side.P - side.O;
+    if (endgame && Math.abs(lead) > 300 && kings.P && kings.O) {
+      const strong = lead > 0 ? PEARL : ONYX, weak = kings[opp(strong)], own = kings[strong];
+      side[strong] += (3 - weak[3]) * 25 + (14 - Math.abs(weak[0] - own[0]) - Math.abs(weak[1] - own[1])) * 5;
+    }
+    return color === PEARL ? side.P - side.O : side.O - side.P;
+  }
+
+  // Captures first, the biggest prize for the smallest piece leading.
+  function cOrder(b, moves) {
+    for (const m of moves) {
+      m.order = (m.cap ? 1000 + VAL[b[m.cap[0]][m.cap[1]].type] * 10 - VAL[b[m.from[0]][m.from[1]].type] : 0)
+        + (m.promo ? VAL[m.promo] : 0);
+    }
+    return moves.sort((x, y) => y.order - x.order);
+  }
+
+  const TIMEOUT = {};
+  let cNodes = 0, cDeadline = 0;
+
+  // Alpha-beta on one board, played and unplayed in place. At depth zero it
+  // carries on through captures alone, so it never stops mid-exchange.
+  function cSearch(b, color, ep, depth, alpha, beta, ply) {
+    if ((++cNodes & 2047) === 0 && Date.now() > cDeadline) throw TIMEOUT;
+    if (depth === 0 && inCheck(b, color)) depth = 1;
+    let best = -Infinity, legal = 0;
+    if (depth <= 0) {
+      best = cEval(b, color);
+      if (depth <= -6 || best >= beta) return best;
+      if (best > alpha) alpha = best;
+    }
+    for (const m of cOrder(b, cPseudo(b, color, ep, depth <= 0))) {
+      cMake(b, m);
+      if (inCheck(b, color)) { cUnmake(b, m); continue; }
+      legal++;
+      const v = -cSearch(b, opp(color), cEp(m), depth - 1, -beta, -alpha, ply + 1);
+      cUnmake(b, m);
+      if (v > best) best = v;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    if (depth > 0 && !legal) return inCheck(b, color) ? ply - MATE : 0;
+    return best;
+  }
+
+  // Searches a ply deeper each round until the level's depth or time runs out,
+  // then picks at random among the moves within `margin` of the best.
+  function chessChoose(board, color, ep, level) {
+    const [maxDepth, margin, ms] = { 2: [2, 60, 800], 4: [3, 12, 1500], 6: [5, 4, 2500] }[level] || [3, 12, 1500];
+    let root = chessMoves(board, color, ep).map(m => m.steps[0]);
+    if (!root.length) return null;
+    root.sort(() => Math.random() - 0.5);
+    let pick = root[0];
+    cDeadline = Date.now() + ms;
+    try {
+      for (let d = 1; d <= maxDepth && root.length > 1; d++) {
+        const b = cloneBoard(board);   // a timeout abandons this copy mid-move
+        const scored = [];
+        let best = -Infinity;
+        for (const m of root) {
+          cMake(b, m);
+          // scores below the window come back as bounds, and those moves are out of the running anyway
+          const v = -cSearch(b, opp(color), cEp(m), d - 1, -Infinity, margin + 1 - best, 1);
+          cUnmake(b, m);
+          scored.push([v, m]);
+          if (v > best) best = v;
+        }
+        scored.sort((x, y) => y[0] - x[0]);
+        root = scored.map(s => s[1]);
+        const pool = scored.filter(s => s[0] >= best - margin);
+        pick = pool[Math.floor(Math.random() * pool.length)][1];
+        if (best > MATE - 100) break;
+      }
+    } catch (e) { if (e !== TIMEOUT) throw e; }
+    return { from: pick.from, steps: [pick] };
+  }
+
+  const glyph = body => '<svg class="glyph" viewBox="0 0 40 40" aria-hidden="true">' + body + '</svg>';
+  const BASE = '<rect x="9" y="31" width="22" height="4.5" rx="1.5"/>';
+  const GLYPHS = {
+    p: glyph('<circle cx="20" cy="11.5" r="5.5"/><path d="M13.5 30c.5-6 3.5-8 3.8-13h5.4c.3 5 3.300 7 3.800 13z"/>' + BASE),
+    r: glyph('<path d="M10.500 6h4.500v3h2.800V6h4.400v3H25V6h4.500v8.500l-3 2.500v9l3 4h-19l3-4v-9l-3-2.500z"/>' + BASE),
+    n: glyph('<path d="M12 30c0-7 2.500-9.500 5-12.500l-5.500 2.500-2.500-3.500 7-7.500.5-5 3.500 3.500c6.500 1 10 6.500 10 13V30z"/>' + BASE),
+    b: glyph('<circle cx="20" cy="5.500" r="2.300"/><path d="M20 8c5 4 7 8 7 11.500 0 2.800-1.600 4.800-3.800 5.800L26 30H14l2.800-4.700c-2.200-1-3.800-3-3.800-5.800C13 16 15 12 20 8z"/>' + BASE),
+    q: glyph('<circle cx="6" cy="11" r="2.300"/><circle cx="15" cy="7" r="2.300"/><circle cx="25" cy="7" r="2.300"/><circle cx="34" cy="11" r="2.300"/><path d="M11 30 6.500 13l6.500 6.500L15 9l5 10 5-10 2 10.500 6.500-6.500L29 30z"/>' + BASE),
+    k: glyph('<path d="M18.500 2h3v3h3v3h-3v4h-3V8h-3V5h3z"/><path d="M20 12.500c-2.500 0-3.500 2-3.500 4-3.500-2.500-9-1.500-9 4 0 4 3 6 4 9.500h17c1-3.500 4-5.500 4-9.500 0-5.500-5.500-6.500-9-4 0-2-1-4-3.500-4z"/>' + BASE),
+  };
 
   // ---------- Sound ----------
   // Synthesised with Web Audio so the page needs no sound files.
@@ -762,13 +1101,15 @@
 
   // ---------- Settings ----------
   const PREFS_KEY = 'roseGoldCheckers.prefs';
-  const prefs = { mode: '2p', level: 4, tilt: 36, sound: true, turnBoard: true, forcedJumps: true };
+  const prefs = { game: 'checkers', mode: '2p', level: 4, tilt: 36, sound: true, turnBoard: true, forcedJumps: true };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY)) || {}); } catch (e) { /* storage unavailable */ }
   const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
+  if (prefs.game !== 'chess') prefs.game = 'checkers';
   Sound.enabled = prefs.sound;
 
   // ---------- State ----------
   const S = {
+    game: prefs.game,
     board: null,
     turn: PEARL,
     moves: [],
@@ -785,6 +1126,11 @@
     level: prefs.level,
   };
   const AI_COLOR = ONYX;
+  const isChess = () => S.game === 'chess';
+
+  function legalMoves() {
+    return isChess() ? chessMoves(S.board, S.turn, epSquare(S.board, S.lastMove)) : allMoves(S.board, S.turn);
+  }
 
   // ---------- DOM ----------
   const $ = id => document.getElementById(id);
@@ -814,7 +1160,7 @@
   function makePieceEl(p) {
     const el = document.createElement('div');
     el.className = 'piece ' + p.color;
-    el.innerHTML = '<div class="layer"></div>'.repeat(6) + '<div class="layer cap">' + CROWN + '</div>';
+    el.innerHTML = '<div class="layer"></div>'.repeat(6) + '<div class="layer cap">' + (p.type ? '' : CROWN) + '</div>';
     el.addEventListener('click', e => {
       e.stopPropagation();
       onSquare(+el.dataset.r, +el.dataset.c);
@@ -824,6 +1170,14 @@
 
   function render() {
     const seen = new Set();
+    const targets = new Map();
+    if (S.selected) {
+      for (const m of S.moves) {
+        if (m.from[0] !== S.selected[0] || m.from[1] !== S.selected[1]) continue;
+        const s = m.steps[0];
+        targets.set(s.to[0] * N + s.to[1], !!s.cap);
+      }
+    }
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const p = S.board[r][c];
       if (!p) continue;
@@ -834,6 +1188,11 @@
       el.style.setProperty('--c', c);
       el.dataset.r = r; el.dataset.c = c;
       el.classList.toggle('king', !!p.king);
+      if (p.type && el.dataset.type !== p.type) {   // also redraws a promoted pawn
+        el.dataset.type = p.type;
+        el.lastChild.innerHTML = GLYPHS[p.type];
+      }
+      el.classList.toggle('threat', targets.get(r * N + c) === true);
       const own = !S.over && !S.busy && p.color === S.turn && !(S.mode === 'ai' && S.turn === AI_COLOR)
         && S.moves.some(m => m.from[0] === r && m.from[1] === c);
       el.classList.toggle('own', own);
@@ -848,20 +1207,15 @@
     }
 
     // square highlights
-    const targets = new Map();
-    if (S.selected) {
-      for (const m of S.moves) {
-        if (m.from[0] !== S.selected[0] || m.from[1] !== S.selected[1]) continue;
-        const s = m.steps[0];
-        targets.set(s.to[0] * N + s.to[1], !!s.cap);
-      }
-    }
+    const king = isChess() && findKing(S.board, S.turn);
+    const check = king && attacked(S.board, king[0], king[1], opp(S.turn)) ? king : null;
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       const el = sqEls[r][c];
       const t = targets.get(r * N + c);
       el.classList.toggle('move', t === false);
       el.classList.toggle('cap', t === true);
       el.classList.toggle('last', S.lastMove.some(q => q[0] === r && q[1] === c));
+      el.classList.toggle('check', !!check && check[0] === r && check[1] === c);
     }
 
     // seat bars
@@ -876,6 +1230,8 @@
       if (S.over) note = 'Game over';
       else if (!active) note = '';
       else if (S.busy) note = 'Thinking…';
+      else if (check) note = 'Check!';
+      else if (isChess()) note = 'Your move';
       else if (S.locked) note = S.canStop ? 'Jump again or tap to stop' : 'Keep jumping!';
       else if (prefs.forcedJumps && S.moves.length && S.moves[0].steps[0].cap) note = 'Capture required';
       else note = 'Your move';
@@ -890,18 +1246,31 @@
     S.selected = null;
     S.locked = null;
     S.canStop = false;
-    S.moves = allMoves(S.board, S.turn);
-    if (!S.moves.length) return endGame(opp(S.turn), NAMES[S.turn] + ' has no moves left.');
-    if (S.quietPlies >= 80) return endGame(null, 'Forty moves without a capture or a soldier advancing.');
-    S.history.push({ board: cloneBoard(S.board), turn: S.turn, quietPlies: S.quietPlies, lastMove: S.lastMove.slice() });
+    S.moves = legalMoves();
+    let key;
+    if (isChess()) {
+      if (!S.moves.length) {
+        return inCheck(S.board, S.turn) ? endGame(opp(S.turn), 'Checkmate.')
+          : endGame(null, 'Stalemate: ' + NAMES[S.turn] + ' has no legal move.');
+      }
+      key = positionKey(S.board, S.turn, epSquare(S.board, S.lastMove));
+      if (deadPosition(S.board)) return endGame(null, 'Neither side has enough left to give checkmate.');
+      if (S.quietPlies >= 100) return endGame(null, 'Fifty moves without a capture or a pawn move.');
+      if (S.history.filter(h => h.key === key).length >= 2) return endGame(null, 'The same position three times.');
+    } else {
+      if (!S.moves.length) return endGame(opp(S.turn), NAMES[S.turn] + ' has no moves left.');
+      if (S.quietPlies >= 80) return endGame(null, 'Forty moves without a capture or a soldier advancing.');
+    }
+    S.history.push({ board: cloneBoard(S.board), turn: S.turn, quietPlies: S.quietPlies, lastMove: S.lastMove.slice(), key });
     if (S.history.length > 200) S.history.shift();
     saveGame();
     render();
     if (S.mode === 'ai' && S.turn === AI_COLOR) scheduleAI();
   }
 
-  function finishTurn(movedKing, captured) {
-    S.quietPlies = (captured || !movedKing) ? 0 : S.quietPlies + 1;
+  // `reversible`: the move was neither a capture nor a soldier's (or pawn's) advance.
+  function finishTurn(reversible, captured) {
+    S.quietPlies = (captured || !reversible) ? 0 : S.quietPlies + 1;
     S.turn = opp(S.turn);
     startTurn();
   }
@@ -910,7 +1279,7 @@
   // a chain early under optional jumps).
   function doStep(from, step, final) {
     const piece = S.board[from[0]][from[1]];
-    const wasKing = piece.king;
+    const wasKing = piece.type ? piece.type !== 'p' : piece.king;
     const crowned = applyStep(S.board, from, step);
     S.lastMove = [from, step.to];
     if (crowned) { if (step.cap) Sound.capture(); Sound.king(); }
@@ -940,6 +1309,7 @@
     const p = S.board[r][c];
     if (S.selected) {
       const m = S.moves.find(mv => mv.from[0] === S.selected[0] && mv.from[1] === S.selected[1] && mv.steps[0].to[0] === r && mv.steps[0].to[1] === c);
+      if (m && m.steps[0].promo) return askPromotion(S.selected, r, c);
       if (m) { doStep(S.selected, m.steps[0]); return; }
     }
     if (S.locked) {
@@ -955,16 +1325,43 @@
     render();
   }
 
+  // A pawn reaching the far row: ask which piece it becomes.
+  const promoEl = $('promo');
+  function askPromotion(from, r, c) {
+    const row = $('promoRow');
+    row.textContent = '';
+    for (const t of 'qrbn') {
+      const b = document.createElement('button');
+      b.innerHTML = GLYPHS[t];
+      b.setAttribute('aria-label', PIECE_NAMES[t]);
+      b.addEventListener('click', () => {
+        promoEl.classList.remove('show');
+        const m = S.moves.find(mv => mv.from[0] === from[0] && mv.from[1] === from[1]
+          && mv.steps[0].to[0] === r && mv.steps[0].to[1] === c && mv.steps[0].promo === t);
+        if (m && !S.over && !S.busy) doStep(from, m.steps[0]);
+      });
+      row.appendChild(b);
+    }
+    promoEl.classList.toggle('flip', S.mode === '2p' && S.turn === ONYX);
+    promoEl.classList.add('show');
+  }
+  promoEl.addEventListener('click', e => { if (e.target === promoEl) promoEl.classList.remove('show'); });
+
+  let aiRun = 0;   // bumped whenever the position is replaced, to drop a pending computer move
   function scheduleAI() {
     S.busy = true;
     render();
+    const run = ++aiRun;
     setTimeout(() => {
-      const move = chooseMove(S.board, AI_COLOR, S.level);
+      if (run !== aiRun) return;
+      const move = isChess() ? chessChoose(S.board, AI_COLOR, epSquare(S.board, S.lastMove), S.level)
+        : chooseMove(S.board, AI_COLOR, S.level);
       if (!move) { S.busy = false; return startTurn(); }
       S.selected = move.from;
       render();
       let i = 0, from = move.from;
       const play = () => {
+        if (run !== aiRun) return;
         if (S.over || S.turn !== AI_COLOR) { S.busy = false; return; }
         const step = move.steps[i++];
         const last = i === move.steps.length;
@@ -994,12 +1391,18 @@
     if (winner) Sound.win();
   }
 
+  function clearPieces() {
+    aiRun++;
+    promoEl.classList.remove('show');
+    for (const el of pieceEls.values()) el.remove();
+    pieceEls.clear();
+  }
+
   function newGame() {
     $('overlay').classList.remove('show');
     closeMenu();
-    for (const el of pieceEls.values()) el.remove();
-    pieceEls.clear();
-    S.board = initBoard();
+    clearPieces();
+    S.board = isChess() ? initChess() : initBoard();
     S.turn = PEARL;
     S.history = [];
     S.lastMove = [];
@@ -1030,7 +1433,7 @@
     S.selected = null;
     S.locked = null;
     S.canStop = false;
-    S.moves = allMoves(S.board, S.turn);
+    S.moves = legalMoves();
     saveGame();
     render();
   }
@@ -1038,19 +1441,21 @@
   // ---------- Saved game ----------
   // The game is saved at the start of every turn, after each jump of a chain and
   // when it ends, so a refresh picks up exactly where play left off.
-  const GAME_KEY = 'roseGoldCheckers.game';
+  // Checkers and chess are kept separately, so switching games resumes each.
+  const gameKey = () => (isChess() ? 'roseGoldCheckers.chess' : 'roseGoldCheckers.game');
   function saveGame() {
     const g = { board: S.board, turn: S.turn, quietPlies: S.quietPlies, lastMove: S.lastMove,
       history: S.history, locked: S.locked, canStop: S.canStop, over: S.over, result: S.over ? S.result : null };
-    try { localStorage.setItem(GAME_KEY, JSON.stringify(g)); } catch (e) { /* storage unavailable or full */ }
+    try { localStorage.setItem(gameKey(), JSON.stringify(g)); } catch (e) { /* storage unavailable or full */ }
   }
 
   // Returns false when there is no usable saved game.
   function restoreGame() {
     let g;
-    try { g = JSON.parse(localStorage.getItem(GAME_KEY)); } catch (e) { return false; }
+    try { g = JSON.parse(localStorage.getItem(gameKey())); } catch (e) { return false; }
     if (!g || !Array.isArray(g.board) || g.board.length !== N || !Array.isArray(g.history)
         || !g.history.length || (g.turn !== PEARL && g.turn !== ONYX)) return false;
+    if (g.board.some(row => !Array.isArray(row) || row.some(p => p && !!p.type !== isChess()))) return false;
     for (const row of g.board) for (const p of row) if (p && p.id >= nextId) nextId = p.id + 1;
     S.board = g.board;
     S.turn = g.turn;
@@ -1068,7 +1473,7 @@
     const [lr, lc] = g.locked || [];
     const piece = g.locked && S.board[lr][lc];
     // A chain resumes where it stopped, except the computer's, which replays from the turn's start.
-    if (piece && piece.color === S.turn && !(S.mode === 'ai' && S.turn === AI_COLOR)) {
+    if (piece && !isChess() && piece.color === S.turn && !(S.mode === 'ai' && S.turn === AI_COLOR)) {
       const b2 = S.board.map(row => row.slice());
       b2[lr][lc] = null;
       const seqs = captureSeqs(b2, lr, lc, piece, []);
@@ -1104,6 +1509,29 @@
   menuEl.addEventListener('click', e => { if (e.target === menuEl) closeMenu(); });
 
   // ---------- Controls ----------
+  const gameSel = $('gameSel');
+  gameSel.value = S.game;
+  const TITLES = { checkers: 'Rosé & Gold Checkers', chess: 'Rosé & Gold Chess' };
+  const syncGame = () => {
+    document.body.classList.toggle('chess', isChess());
+    document.title = $('menuTitle').textContent = TITLES[S.game];
+    stageEl.setAttribute('aria-label', isChess() ? 'Chess board' : 'Checkers board');
+  };
+  syncGame();
+  function loadGame() {
+    let restored = false;
+    try { restored = restoreGame(); } catch (e) { /* corrupt save: start afresh */ }
+    if (!restored) newGame();
+  }
+  gameSel.addEventListener('change', () => {
+    S.game = prefs.game = gameSel.value; savePrefs(); syncGame();
+    $('overlay').classList.remove('show');
+    closeMenu();
+    clearPieces();
+    S.locked = null; S.canStop = false;
+    loadGame();
+  });
+
   const modeSel = $('modeSel'), levelSel = $('levelSel'), tiltInput = $('tilt');
   const soundChk = $('soundChk'), turnChk = $('turnChk'), forceChk = $('forceChk');
   modeSel.value = S.mode;
@@ -1134,7 +1562,7 @@
   forceChk.addEventListener('change', () => {
     prefs.forcedJumps = forceChk.checked; savePrefs();
     // takes effect now unless a turn is under way; otherwise from the next turn
-    if (!S.over && !S.busy && !S.locked) { S.selected = null; S.moves = allMoves(S.board, S.turn); render(); }
+    if (!S.over && !S.busy && !S.locked) { S.selected = null; S.moves = legalMoves(); render(); }
   });
 
   // The board leans toward whoever is to move: Pearl at the bottom of the phone,
@@ -1159,7 +1587,8 @@
   stageEl.addEventListener('pointerleave', () => { px = 0; py = 0; applyView(); });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      if (menuEl.classList.contains('show')) closeMenu();
+      if (promoEl.classList.contains('show')) promoEl.classList.remove('show');
+      else if (menuEl.classList.contains('show')) closeMenu();
       else if (S.selected && !S.locked) { S.selected = null; render(); }
     }
     if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
@@ -1210,9 +1639,7 @@
   }, { capture: true });
 
   applyView();
-  let restored = false;
-  try { restored = restoreGame(); } catch (e) { /* corrupt save: start afresh */ }
-  if (!restored) newGame();
+  loadGame();
 })();
 </script>
 </body>
