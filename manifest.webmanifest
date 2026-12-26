@@ -1,7 +1,7 @@
 {
   "name": "Rosé & Gold Checkers",
   "short_name": "Checkers",
-  "description": "A 3D checkers game with a golden and pink board.",
+  "description": "3D checkers and chess on a golden and pink board.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
